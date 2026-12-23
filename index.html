@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tarhana Chat | MSZ Topluluğu</title>
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="tarhana.png" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:ital,wght@0,600;0,800;1,800&display=swap" rel="stylesheet">
+  <!-- Font Awesome İkonlar -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- MQTT.js (Tarayıcı için WebSocket MQTT istemcisi) -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'sans-serif'],
+          },
+          colors: {
+            tarhana: {
+              amber: '#f59e0b',
+              orange: '#ea580c',
+              gold: '#fbbf24',
+              darkBg: '#0b0b0c',
+              cardBg: '#121214',
+              border: '#242428',
+              lightBg: '#f4f4f5',
+              lightCard: '#ffffff',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
+
+    /* Özel Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(245, 158, 11, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(245, 158, 11, 0.65);
+    }
+
+    /* Arka Plan Desenleri */
+    .bg-hero-tarhana {
+      background-image:
+        radial-gradient(circle at 20% 20%, rgba(234, 88, 12, 0.22), transparent 45%),
+        radial-gradient(circle at 80% 70%, rgba(245, 158, 11, 0.16), transparent 50%),
+        url('tarhana.png');
+      background-size: cover;
+      background-position: center;
+    }
+
+    .bg-msz-section {
+      background-image:
+        linear-gradient(to bottom, rgba(11, 11, 12, 0.86), rgba(11, 11, 12, 0.94)),
+        url('msz.png');
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
+    }
+    html:not(.dark) .bg-msz-section {
+      background-image:
+        linear-gradient(to bottom, rgba(244, 244, 245, 0.88), rgba(244, 244, 245, 0.95)),
+        url('msz.png');
+    }
+
+    /* Bölüm geçiş animasyonu */
+    .page-section {
+      display: none;
+      animation: fadeIn 0.35s ease;
+    }
+    .page-section.active {
+      display: block;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* İtalik kalın başlık stili (Tarhana Yapısı & Profil Kartı gibi) */
+    .tarhana-italic {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-style: italic;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+  </style>
+</head>
+<body class="bg-tarhana-lightBg text-zinc-900 dark:bg-tarhana-darkBg dark:text-zinc-100 min-h-screen flex flex-col">
+
+  <!-- Üst Bildirim Kutusu (alert() yerine) -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- NAVBAR -->
+  <header class="sticky top-0 z-40 border-b border-zinc-200 dark:border-tarhana-border bg-white/80 dark:bg-[#0e0e10]/85 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <!-- Logo -->
+      <button onclick="switchTab('home')" class="flex items-center gap-2.5 group">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-orange-500/20 text-white font-bold text-lg">
+          🥣
+        </div>
+        <div class="text-left leading-tight">
+          <div class="tarhana-italic text-base text-amber-600 dark:text-amber-500 group-hover:text-orange-500 transition">TARHANA CHAT</div>
+          <div class="text-[10px] font-semibold tracking-widest text-zinc-500 dark:text-zinc-400">MSZ TOPLULUĞU</div>
+        </div>
+      </button>
+
+      <!-- Desktop Menü -->
+      <nav class="hidden md:flex items-center gap-1 bg-zinc-100 dark:bg-[#17171a] p-1 rounded-2xl border border-zinc-200 dark:border-zinc-800">
+        <button data-tab="home" onclick="switchTab('home')" class="nav-btn px-3.5 py-2 rounded-xl text-xs font-bold tracking-wide transition">ANA SAYFA</button>
+        <button data-tab="msz" onclick="switchTab('msz')" class="nav-btn px-3.5 py-2 rounded-xl text-xs font-bold tracking-wide transition">MSZ</button>
+        <button data-tab="chat" onclick="switchTab('chat')" class="nav-btn px-3.5 py-2 rounded-xl text-xs font-bold tracking-wide transition flex items-center gap-1.5">
+          CHAT <span id="mqtt-dot-nav" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+        </button>
+        <button data-tab="profile" onclick="switchTab('profile')" class="nav-btn px-3.5 py-2 rounded-xl text-xs font-bold tracking-wide transition">PROFİLİM</button>
+        <button data-tab="structure" onclick="switchTab('structure')" class="nav-btn px-3.5 py-2 rounded-xl text-xs font-bold tracking-wide transition">TARHANA YAPISI</button>
+      </nav>
+
+      <!-- Sağ Kontroller: Tema & Mobil Menü -->
+      <div class="flex items-center gap-2">
+        <button id="theme-toggle" onclick="toggleTheme()" title="Tema Değiştir" class="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-[#17171a] border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-amber-600 dark:text-amber-400 hover:scale-105 transition">
+          <i id="theme-icon" class="fa-solid fa-sun"></i>
+        </button>
+        <button onclick="toggleMobileMenu()" class="md:hidden w-10 h-10 rounded-xl bg-zinc-100 dark:bg-[#17171a] border border-zinc-200 dark:border-zinc-800 flex items-center justify-center">
+          <i class="fa-solid fa-bars"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobil Menü -->
+    <div id="mobile-menu" class="hidden md:hidden border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] px-4 py-3 space-y-1.5">
+      <button data-tab="home" onclick="switchTab('home'); toggleMobileMenu()" class="nav-btn w-full text-left px-4 py-2.5 rounded-xl text-xs font-bold tracking-wide">ANA SAYFA</button>
+      <button data-tab="msz" onclick="switchTab('msz'); toggleMobileMenu()" class="nav-btn w-full text-left px-4 py-2.5 rounded-xl text-xs font-bold tracking-wide">MSZ</button>
+      <button data-tab="chat" onclick="switchTab('chat'); toggleMobileMenu()" class="nav-btn w-full text-left px-4 py-2.5 rounded-xl text-xs font-bold tracking-wide">CHAT</button>
+      <button data-tab="profile" onclick="switchTab('profile'); toggleMobileMenu()" class="nav-btn w-full text-left px-4 py-2.5 rounded-xl text-xs font-bold tracking-wide">PROFİLİM</button>
+      <button data-tab="structure" onclick="switchTab('structure'); toggleMobileMenu()" class="nav-btn w-full text-left px-4 py-2.5 rounded-xl text-xs font-bold tracking-wide">TARHANA YAPISI</button>
+    </div>
+  </header>
+
+  <!-- ANA İÇERİK -->
+  <main class="flex-1 w-full">
+
+    <!-- 1. ANA SAYFA -->
+    <section id="section-home" class="page-section active">
+      <div class="relative min-h-[calc(100vh-4rem)] flex items-center justify-center bg-hero-tarhana overflow-hidden">
+        <!-- Karanlık/Aydınlık Overlay -->
+        <div class="absolute inset-0 bg-gradient-to-b from-white/75 via-white/80 to-zinc-100 dark:from-black/70 dark:via-[#0b0b0c]/80 dark:to-[#0b0b0c]"></div>
+
+        <div class="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 py-16 text-center">
+          <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-400 text-xs font-bold tracking-wider mb-6">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+            MQTT KALICI DEPOLAMA İLE CANLI SOHBET
+          </div>
+
+          <h1 class="tarhana-italic text-4xl sm:text-6xl text-zinc-900 dark:text-white leading-tight mb-6">
+            Sıcak Bir Sohbet, <br />
+            <span class="text-transparent bg-clip-text bg-gradient-to-r from-amber-500 to-orange-500">Tarhana Chat</span>'e Hoş Geldin!
+          </h1>
+
+          <p class="text-base sm:text-lg text-zinc-700 dark:text-zinc-300 max-w-2xl mx-auto leading-relaxed mb-10">
+            Tarhana Chat; yazılım, oyun, gündem, çekiliş ve sıcak topluluk sohbetlerinin buluştuğu <strong>MSZ</strong> sunucusunun resmi web üssüdür.
+            Burada çevrimdışı olsan bile <strong>MQTT retained</strong> depolama sayesinde hiçbir mesajı kaçırmaz, kendi benzersiz kimliğinle anında sohbete katılabilirsin.
+          </p>
+
+          <div class="flex flex-wrap items-center justify-center gap-4">
+            <button onclick="switchTab('chat')" class="px-7 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 text-white font-bold shadow-lg shadow-orange-500/30 hover:scale-105 transition flex items-center gap-2">
+              <i class="fa-solid fa-comments"></i> Sohbete Katıl
+            </button>
+            <a href="https://tarhanachat.com/kase-e855gua" target="_blank" rel="noopener noreferrer" class="px-7 py-3.5 rounded-2xl bg-white dark:bg-[#17171a] border border-zinc-300 dark:border-zinc-700 font-bold hover:border-amber-500 transition flex items-center gap-2">
+              <i class="fa-solid fa-bowl-food text-amber-500"></i> Tarhana Sunucusuna Git
+            </a>
+            <button onclick="switchTab('structure')" class="px-7 py-3.5 rounded-2xl bg-zinc-200/80 dark:bg-zinc-800/80 font-bold hover:bg-amber-500/20 transition flex items-center gap-2">
+              <i class="fa-solid fa-sitemap text-amber-500"></i> Sunucu Yapısı
+            </button>
+          </div>
+
+          <!-- Özellik Kutuları -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-14 text-left">
+            <div class="p-5 rounded-2xl bg-white/90 dark:bg-[#141417]/90 border border-zinc-200 dark:border-zinc-800 shadow-sm">
+              <div class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center mb-3 text-lg">
+                <i class="fa-solid fa-database"></i>
+              </div>
+              <h3 class="font-bold mb-1">MQTT Depolama</h3>
+              <p class="text-xs text-zinc-600 dark:text-zinc-400">Çevrimiçi biri yazdığında mesajlar MQTT broker üzerinde saklanır, sonradan girenler geçmişi anında görür.</p>
+            </div>
+            <div class="p-5 rounded-2xl bg-white/90 dark:bg-[#141417]/90 border border-zinc-200 dark:border-zinc-800 shadow-sm">
+              <div class="w-10 h-10 rounded-xl bg-orange-500/15 text-orange-500 flex items-center justify-center mb-3 text-lg">
+                <i class="fa-solid fa-id-badge"></i>
+              </div>
+              <h3 class="font-bold mb-1">Kalıcı Kimlik</h3>
+              <p class="text-xs text-zinc-600 dark:text-zinc-400">Sayfaya F5 atsan bile kimliğin, seçtiğin isim, renk ve profil fotoğrafın LocalStorage ile korunur.</p>
+            </div>
+            <div class="p-5 rounded-2xl bg-white/90 dark:bg-[#141417]/90 border border-zinc-200 dark:border-zinc-800 shadow-sm">
+              <div class="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center mb-3 text-lg">
+                <i class="fa-solid fa-reply"></i>
+              </div>
+              <h3 class="font-bold mb-1">Yanıtla & Sil</h3>
+              <p class="text-xs text-zinc-600 dark:text-zinc-400">Arkadaşlarının mesajlarını alıntılayarak yanıtlayabilir, kendi yazdığın mesajları dilediğin zaman silebilirsin.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. MSZ BAĞLANTILARI -->
+    <section id="section-msz" class="page-section bg-msz-section min-h-[calc(100vh-4rem)] py-14 px-4 sm:px-6">
+      <div class="max-w-5xl mx-auto">
+        <div class="text-center mb-12">
+          <span class="inline-block px-4 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs font-bold tracking-widest mb-3">MSZ EKOSİSTEMİ</span>
+          <h2 class="tarhana-italic text-3xl sm:text-5xl text-zinc-900 dark:text-white">Bağlantılar & Davetler</h2>
+          <p class="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 mt-3 max-w-xl mx-auto">
+            Topluluğumuza katıl, projelerimizi incele ve sosyal medya kanallarımızdan bizi takip et.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <!-- Tarhana Sunucu Daveti -->
+          <a href="https://tarhanachat.com/kase-e855gua" target="_blank" rel="noopener noreferrer" class="group p-6 rounded-3xl bg-white/90 dark:bg-[#141417]/90 border border-zinc-200 dark:border-zinc-800 hover:border-amber-500 shadow-lg hover:-translate-y-1 transition flex flex-col justify-between">
+            <div>
+              <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center text-2xl mb-4 shadow-md">
+                🥣
+              </div>
+              <h3 class="text-lg font-extrabold mb-1 group-hover:text-amber-500 transition">Tarhana Sunucusu</h3>
+              <p class="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">MSZ'nin resmi Tarhana Chat sunucusuna davetlisin! Duyurular, sohbet ve etkinlikler burada.</p>
+            </div>
+            <div class="mt-5 text-xs font-bold text-amber-600 dark:text-amber-400 flex items-center gap-2">
+              Sunucuya Katıl <i class="fa-solid fa-arrow-up-right-from-square"></i>
+            </div>
+          </a>
+
+          <!-- MSZ Web Sitesi -->
+          <a href="https://burak-code.github.io/msz/#home" target="_blank" rel="noopener noreferrer" class="group p-6 rounded-3xl bg-white/90 dark:bg-[#141417]/90 border border-zinc-200 dark:border-zinc-800 hover:border-blue-500 shadow-lg hover:-translate-y-1 transition flex flex-col justify-between">
+            <div>
+              <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center text-xl mb-4 shadow-md">
+                <i class="fa-solid fa-globe"></i>
+              </div>
+              <h3 class="text-lg font-extrabold mb-1 group-hover:text-blue-500 transition">MSZ Web Sitesi</h3>
+              <p class="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">Projelerimiz, girişimlerimiz ve web çalışmalarımızın yer aldığı resmi MSZ ana sayfası.</p>
+            </div>
+            <div class="mt-5 text-xs font-bold text-blue-600 dark:text-blue-400 flex items-center gap-2">
+              Siteyi Ziyaret Et <i class="fa-solid fa-arrow-up-right-from-square"></i>
+            </div>
+          </a>
+
+          <!-- Instagram -->
+          <a href="https://www.instagram.com/burak_msz/" target="_blank" rel="noopener noreferrer" class="group p-6 rounded-3xl bg-white/90 dark:bg-[#141417]/90 border border-zinc-200 dark:border-zinc-800 hover:border-pink-500 shadow-lg hover:-translate-y-1 transition flex flex-col justify-between">
+            <div>
+              <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-pink-500 via-red-500 to-yellow-500 text-white flex items-center justify-center text-2xl mb-4 shadow-md">
+                <i class="fa-brands fa-instagram"></i>
+              </div>
+              <h3 class="text-lg font-extrabold mb-1 group-hover:text-pink-500 transition">Instagram</h3>
+              <p class="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">@burak_msz hesabımızdan günlük paylaşımlar, duyurular ve topluluk güncellemelerine ulaşabilirsin.</p>
+            </div>
+            <div class="mt-5 text-xs font-bold text-pink-600 dark:text-pink-400 flex items-center gap-2">
+              @burak_msz'ye Git <i class="fa-solid fa-arrow-up-right-from-square"></i>
+            </div>
+          </a>
+
+          <!-- YouTube -->
+          <a href="https://www.youtube.com/@msz-burak" target="_blank" rel="noopener noreferrer" class="group p-6 rounded-3xl bg-white/90 dark:bg-[#141417]/90 border border-zinc-200 dark:border-zinc-800 hover:border-red-500 shadow-lg hover:-translate-y-1 transition flex flex-col justify-between">
+            <div>
+              <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-red-600 to-red-700 text-white flex items-center justify-center text-2xl mb-4 shadow-md">
+                <i class="fa-brands fa-youtube"></i>
+              </div>
+              <h3 class="text-lg font-extrabold mb-1 group-hover:text-red-500 transition">YouTube</h3>
+              <p class="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">@msz-burak kanalımızda yazılım, tasarım ve eğlenceli videolar seni bekliyor.</p>
+            </div>
+            <div class="mt-5 text-xs font-bold text-red-600 dark:text-red-400 flex items-center gap-2">
+              Kanala Abone Ol <i class="fa-solid fa-arrow-up-right-from-square"></i>
+            </div>
+          </a>
+
+          <!-- E-Posta (Adres gizli, sadece tıklanınca gider) -->
+          <a href="https://mail.google.com/mail/?view=cm&to=burakbilec123%40gmail.com" target="_blank" rel="noopener noreferrer" class="group p-6 rounded-3xl bg-white/90 dark:bg-[#141417]/90 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500 shadow-lg hover:-translate-y-1 transition flex flex-col justify-between sm:col-span-2 lg:col-span-2">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+              <div class="w-12 h-12 shrink-0 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center text-2xl shadow-md">
+                <i class="fa-solid fa-envelope"></i>
+              </div>
+              <div>
+                <h3 class="text-lg font-extrabold mb-1 group-hover:text-emerald-500 transition">E-Posta ile İletişime Geç</h3>
+                <p class="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                  İş birliği, reklam veya özel soruların için doğrudan mesaj göndermek üzere buraya tıklayabilirsin. (Gizlilik için adres ekranda gösterilmez.)
+                </p>
+              </div>
+            </div>
+            <div class="mt-5 text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
+              Mesaj Gönder <i class="fa-solid fa-paper-plane"></i>
+            </div>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. CANLI CHAT (MQTT + Retained Depolama) -->
+    <section id="section-chat" class="page-section py-6 px-3 sm:px-6 max-w-5xl mx-auto w-full">
+      <div class="rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121214] shadow-2xl overflow-hidden flex flex-col h-[calc(100vh-7.5rem)] min-h-[540px]">
+
+        <!-- Chat Üst Bar -->
+        <div class="px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 bg-zinc-50 dark:bg-[#17171a]">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center font-bold text-lg">
+              #
+            </div>
+            <div>
+              <h2 class="font-extrabold text-sm sm:text-base flex items-center gap-2">
+                Tarhana Genel Sohbet
+              </h2>
+              <p id="mqtt-status-text" class="text-[11px] font-medium text-amber-500 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                MQTT sunucusuna bağlanılıyor...
+              </p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-200/70 dark:bg-zinc-800/80 text-[11px] font-semibold">
+              <span id="chat-my-color-dot" class="w-2.5 h-2.5 rounded-full"></span>
+              <span id="chat-my-name-badge">Kullanıcı</span>
+            </div>
+            <button onclick="switchTab('profile')" title="Profili Düzenle" class="px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 text-xs font-bold hover:bg-amber-500/25 transition">
+              <i class="fa-solid fa-user-pen mr-1"></i> Profil
+            </button>
+          </div>
+        </div>
+
+        <!-- Mesaj Listesi -->
+        <div id="chat-messages" class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5 bg-zinc-50/50 dark:bg-[#0d0d0f]">
+          <div class="text-center py-8 text-xs text-zinc-500 dark:text-zinc-500">
+            <i class="fa-solid fa-bowl-food text-2xl mb-2 text-amber-500/60 block"></i>
+            Sohbet geçmişi MQTT depolamasından yükleniyor...
+          </div>
+        </div>
+
+        <!-- Yanıt Önizleme Alanı -->
+        <div id="reply-banner" class="hidden px-4 py-2 bg-amber-500/10 border-t border-amber-500/25 flex items-center justify-between gap-3">
+          <div class="text-xs truncate flex items-center gap-2">
+            <i class="fa-solid fa-reply text-amber-500"></i>
+            <span><strong id="reply-to-name" class="text-amber-500"></strong> yanıtlanıyor:</span>
+            <span id="reply-to-text" class="text-zinc-500 dark:text-zinc-400 truncate"></span>
+          </div>
+          <button onclick="cancelReply()" class="text-zinc-500 hover:text-red-500 transition text-sm">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <!-- Mesaj Yazma Alanı -->
+        <form id="chat-form" onsubmit="sendChatMessage(event)" class="p-3 sm:p-4 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#17171a] flex items-center gap-2.5">
+          <input
+            id="chat-input"
+            type="text"
+            maxlength="500"
+            placeholder="Bir mesaj yaz..."
+            class="flex-1 px-4 py-3 rounded-2xl bg-zinc-100 dark:bg-[#0f0f12] border border-zinc-200 dark:border-zinc-700 text-sm focus:outline-none focus:border-amber-500 transition"
+          />
+          <button type="submit" class="px-5 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 text-white font-bold text-sm shadow-lg shadow-orange-500/20 hover:opacity-95 active:scale-95 transition flex items-center gap-2">
+            <span class="hidden sm:inline">Gönder</span>
+            <i class="fa-solid fa-paper-plane"></i>
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- 4. PROFİLİM (Attığın Kart Tasarımına Birebir Uyumlu) -->
+    <section id="section-profile" class="page-section py-10 px-4 sm:px-6 max-w-5xl mx-auto">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+
+        <!-- SOL: Canlı Profil Kartı Önizleme -->
+        <div class="lg:col-span-5 flex justify-center">
+          <div class="w-full max-w-[360px] rounded-3xl bg-[#111113] text-white border border-zinc-800 shadow-2xl overflow-hidden">
+            <!-- Üst Banner -->
+            <div class="h-24 bg-gradient-to-r from-zinc-900 via-zinc-800 to-zinc-900 relative flex items-center justify-center">
+              <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(245,158,11,0.22),_transparent_70%)]"></div>
+              <span class="tarhana-italic text-white/80 text-xl tracking-widest relative z-10">MSZ</span>
+            </div>
+
+            <div class="px-5 pb-5">
+              <!-- Avatar + Durum + Baloncuk -->
+              <div class="flex items-end gap-3 -mt-11 mb-4">
+                <div class="relative shrink-0">
+                  <img id="card-avatar-img" src="https://placehold.co/160x160/1f1f23/f59e0b?text=MSZ" onerror="this.src='https://placehold.co/160x160/1f1f23/f59e0b?text=MSZ'" class="w-20 h-20 rounded-full object-cover border-4 border-[#111113] bg-zinc-800" alt="Avatar" />
+                  <span id="card-status-dot" class="absolute bottom-1 right-1 w-4 h-4 rounded-full border-2 border-[#111113] bg-emerald-500"></span>
+                </div>
+                <div class="flex-1 bg-[#1b1b1f] border border-zinc-800 rounded-2xl px-3 py-2 text-xs italic font-semibold text-zinc-200 truncate">
+                  <span id="card-custom-status">kod yazıyom aha dayıya sor</span>
+                </div>
+              </div>
+
+              <!-- İsim & Etiket -->
+              <div class="mb-4">
+                <h3 id="card-display-name" class="tarhana-italic text-2xl leading-none mb-1.5">burak_msz</h3>
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                  <span id="card-username" class="text-zinc-400 font-medium">@user</span>
+                  <span class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-400 font-bold text-[10px] tracking-wider">TARHANA ÜYESİ</span>
+                  <span class="px-2 py-0.5 rounded-md bg-zinc-800 text-xs">🥣</span>
+                </div>
+              </div>
+
+              <!-- Hakkında Kutusu -->
+              <div class="rounded-2xl bg-[#18181b] border border-zinc-800/80 p-4 mb-4">
+                <div class="flex items-center justify-between text-[11px] font-bold tracking-wider text-amber-500 mb-2">
+                  <span>HAKKINDA</span>
+                  <span class="text-zinc-500 font-mono text-[10px]" id="card-uid-label">ID: #----</span>
+                </div>
+                <p id="card-bio" class="text-xs text-zinc-200 leading-relaxed whitespace-pre-line">
+                  Tarhana Chat üyesi. Hoş sohbet ve teknoloji sever.
+                </p>
+                <div class="mt-3 pt-2.5 border-t border-zinc-800 text-[11px] text-zinc-400 flex items-center gap-1.5">
+                  <i class="fa-regular fa-calendar"></i>
+                  <span id="card-joined-date">Tarhanaya Katılış: Bugün</span>
+                </div>
+              </div>
+
+              <!-- Durum Seçimi Görünümü -->
+              <div>
+                <div class="text-[11px] font-bold tracking-wider text-amber-500 mb-2">DURUM</div>
+                <div class="grid grid-cols-4 gap-1.5 text-center">
+                  <button type="button" onclick="setProfileStatus('online')" data-status-btn="online" class="status-choice p-2 rounded-xl border border-zinc-800 bg-[#18181b] hover:border-emerald-500 transition">
+                    <span class="block w-3 h-3 rounded-full bg-emerald-500 mx-auto mb-1"></span>
+                    <span class="text-[9px] font-bold">ÇEVRİMİÇİ</span>
+                  </button>
+                  <button type="button" onclick="setProfileStatus('idle')" data-status-btn="idle" class="status-choice p-2 rounded-xl border border-zinc-800 bg-[#18181b] hover:border-amber-400 transition">
+                    <span class="block w-3 h-3 rounded-full bg-amber-400 mx-auto mb-1"></span>
+                    <span class="text-[9px] font-bold">BOŞTA</span>
+                  </button>
+                  <button type="button" onclick="setProfileStatus('dnd')" data-status-btn="dnd" class="status-choice p-2 rounded-xl border border-zinc-800 bg-[#18181b] hover:border-red-500 transition">
+                    <span class="block w-3 h-3 rounded-full bg-red-500 mx-auto mb-1"></span>
+                    <span class="text-[9px] font-bold leading-tight">RAHATSIZ</span>
+                  </button>
+                  <button type="button" onclick="setProfileStatus('offline')" data-status-btn="offline" class="status-choice p-2 rounded-xl border border-zinc-800 bg-[#18181b] hover:border-zinc-500 transition">
+                    <span class="block w-3 h-3 rounded-full bg-zinc-500 mx-auto mb-1"></span>
+                    <span class="text-[9px] font-bold">GÖRÜNMEZ</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SAĞ: Profil Özelleştirme Formu -->
+        <div class="lg:col-span-7">
+          <div class="rounded-3xl bg-white dark:bg-[#121214] border border-zinc-200 dark:border-zinc-800 p-6 sm:p-8 shadow-xl">
+            <h2 class="tarhana-italic text-2xl text-amber-500 mb-1">Profilini Özelleştir</h2>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400 mb-6">
+              Yaptığın değişiklikler tarayıcına (LocalStorage) kaydedilir ve F5 atsan bile silinmez.
+            </p>
+
+            <div class="space-y-5">
+              <!-- İsim -->
+              <div>
+                <label class="block text-xs font-bold mb-1.5">Görünecek İsim</label>
+                <input id="input-name" type="text" maxlength="24" class="w-full px-4 py-2.5 rounded-xl bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-700 text-sm focus:outline-none focus:border-amber-500" />
+              </div>
+
+              <!-- Özel Durum Mesajı -->
+              <div>
+                <label class="block text-xs font-bold mb-1.5">Durum Sözü</label>
+                <input id="input-custom-status" type="text" maxlength="45" class="w-full px-4 py-2.5 rounded-xl bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-700 text-sm focus:outline-none focus:border-amber-500" />
+              </div>
+
+              <!-- Hakkında -->
+              <div>
+                <label class="block text-xs font-bold mb-1.5">Hakkında</label>
+                <textarea id="input-bio" rows="3" maxlength="200" class="w-full px-4 py-2.5 rounded-xl bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-700 text-sm focus:outline-none focus:border-amber-500 resize-none"></textarea>
+              </div>
+
+              <!-- Chat İsim Rengi -->
+              <div>
+                <label class="block text-xs font-bold mb-1.5">Chat'teki İsim Rengin</label>
+                <div class="flex items-center gap-3 flex-wrap">
+                  <input id="input-color" type="color" class="w-12 h-10 rounded-xl cursor-pointer bg-transparent border-0" />
+                  <div class="flex items-center gap-2">
+                    <button type="button" onclick="pickColor('#f59e0b')" class="w-7 h-7 rounded-full bg-[#f59e0b] border-2 border-white/20 hover:scale-110 transition"></button>
+                    <button type="button" onclick="pickColor('#ef4444')" class="w-7 h-7 rounded-full bg-[#ef4444] border-2 border-white/20 hover:scale-110 transition"></button>
+                    <button type="button" onclick="pickColor('#10b981')" class="w-7 h-7 rounded-full bg-[#10b981] border-2 border-white/20 hover:scale-110 transition"></button>
+                    <button type="button" onclick="pickColor('#3b82f6')" class="w-7 h-7 rounded-full bg-[#3b82f6] border-2 border-white/20 hover:scale-110 transition"></button>
+                    <button type="button" onclick="pickColor('#a855f7')" class="w-7 h-7 rounded-full bg-[#a855f7] border-2 border-white/20 hover:scale-110 transition"></button>
+                    <button type="button" onclick="pickColor('#ec4899')" class="w-7 h-7 rounded-full bg-[#ec4899] border-2 border-white/20 hover:scale-110 transition"></button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Cihazdan Profil Fotoğrafı Yükleme -->
+              <div>
+                <label class="block text-xs font-bold mb-1.5">Profil Fotoğrafı Yükle (Cihazdan)</label>
+                <div class="flex items-center gap-3">
+                  <label class="cursor-pointer px-4 py-2.5 rounded-xl bg-zinc-100 dark:bg-[#18181b] border border-dashed border-amber-500/60 hover:bg-amber-500/10 text-xs font-bold transition flex items-center gap-2">
+                    <i class="fa-solid fa-upload text-amber-500"></i> Fotoğraf Seç
+                    <input id="input-avatar-file" type="file" accept="image/*" class="hidden" onchange="handleAvatarUpload(event)" />
+                  </label>
+                  <button type="button" onclick="resetAvatar()" class="text-xs text-zinc-500 hover:text-red-500 transition font-semibold">
+                    Fotoğrafı Sıfırla
+                  </button>
+                </div>
+                <p class="text-[11px] text-zinc-500 mt-1">Fotoğraf otomatik olarak optimize edilir ve MQTT sohbetinde avatar olarak kullanılır.</p>
+              </div>
+
+              <!-- Kaydet -->
+              <button type="button" onclick="saveProfile()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 text-white font-bold shadow-lg shadow-orange-500/25 hover:opacity-95 transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-floppy-disk"></i> Profili Kaydet
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. TARHANA YAPISI (2. ve 3. Fotoğrafa Birebir Uyumlu) -->
+    <section id="section-structure" class="page-section py-12 px-4 sm:px-6 max-w-5xl mx-auto">
+      <div class="text-center mb-10">
+        <span class="inline-block px-4 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs font-bold tracking-widest mb-3">SUNUCU REHBERİ</span>
+        <h2 class="tarhana-italic text-3xl sm:text-5xl text-zinc-900 dark:text-white">Tarhana Yapısı</h2>
+        <p class="text-sm text-zinc-600 dark:text-zinc-400 mt-2">Sunucumuzdaki kategorilerin ve kanalların çalışma düzeni.</p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- SOL: Açılır-Kapanır Kanal Ağacı (2. Fotoğraf + Açık Hali) -->
+        <div class="lg:col-span-5 rounded-3xl bg-[#0d0a06] border border-amber-500/25 p-5 sm:p-6 shadow-2xl space-y-2.5">
+          <div class="flex items-center justify-between pb-2.5 border-b border-amber-500/15">
+            <span class="text-[11px] font-bold tracking-widest text-amber-500/70">KATEGORİLER</span>
+            <span class="text-[10px] text-zinc-500">Açmak/kapatmak için tıkla</span>
+          </div>
+
+          <!-- HOME__KARARGAH -->
+          <div class="structure-group">
+            <button type="button" onclick="toggleStructureCategory(this)" class="w-full flex items-center justify-between text-amber-500 tarhana-italic text-base sm:text-lg py-1.5 hover:text-amber-400 transition">
+              <span class="flex items-center gap-2.5">
+                <i class="fa-solid fa-chevron-right text-xs transition-transform duration-200 structure-arrow"></i>
+                HOME__KARARGAH
+              </span>
+              <span class="text-zinc-600 text-xs flex items-center gap-2 font-sans not-italic"><i class="fa-solid fa-gear"></i><i class="fa-solid fa-plus"></i></span>
+            </button>
+            <div class="structure-channels hidden pl-5 pt-1 pb-2 space-y-2 text-sm text-zinc-300 font-medium">
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> adminler_toplantı</div>
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><i class="fa-solid fa-volume-high text-zinc-500 text-xs"></i> msz_genel_toplantı</div>
+            </div>
+          </div>
+
+          <!-- HOME__DUYURU -->
+          <div class="structure-group">
+            <button type="button" onclick="toggleStructureCategory(this)" class="w-full flex items-center justify-between text-amber-500 tarhana-italic text-base sm:text-lg py-1.5 hover:text-amber-400 transition">
+              <span class="flex items-center gap-2.5">
+                <i class="fa-solid fa-chevron-right text-xs transition-transform duration-200 structure-arrow"></i>
+                HOME__DUYURU
+              </span>
+              <span class="text-zinc-600 text-xs flex items-center gap-2 font-sans not-italic"><i class="fa-solid fa-gear"></i><i class="fa-solid fa-plus"></i></span>
+            </button>
+            <div class="structure-channels hidden pl-5 pt-1 pb-2 space-y-2 text-sm text-zinc-300 font-medium">
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"><span class="text-amber-500 font-bold">#</span> 📰 msz_duyuru!</div>
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> 🎨 -kanaviçe</div>
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> 📰 kurallar</div>
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> 🎟️ -çekilişler</div>
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> 🎫 -hoşgeldiniz</div>
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> 📈 proje-gelişmeleri</div>
+            </div>
+          </div>
+
+          <!-- HOME_KURUL -->
+          <div class="structure-group">
+            <button type="button" onclick="toggleStructureCategory(this)" class="w-full flex items-center justify-between text-amber-500 tarhana-italic text-base sm:text-lg py-1.5 hover:text-amber-400 transition">
+              <span class="flex items-center gap-2.5">
+                <i class="fa-solid fa-chevron-right text-xs transition-transform duration-200 structure-arrow"></i>
+                HOME_KURUL
+              </span>
+              <span class="text-zinc-600 text-xs flex items-center gap-2 font-sans not-italic"><i class="fa-solid fa-gear"></i><i class="fa-solid fa-plus"></i></span>
+            </button>
+            <div class="structure-channels hidden pl-5 pt-1 pb-2 space-y-2 text-sm text-zinc-300 font-medium">
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> 📰 GÜNDEMİMİZ</div>
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> 🥇 msz-rp-sorunlar</div>
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> ⚠️ öneri-ve-şikayetleriniz</div>
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> 🎨 kanaviçe-sohbet</div>
+            </div>
+          </div>
+
+          <!-- HOME_REKLAM -->
+          <div class="structure-group">
+            <button type="button" onclick="toggleStructureCategory(this)" class="w-full flex items-center justify-between text-amber-500 tarhana-italic text-base sm:text-lg py-1.5 hover:text-amber-400 transition">
+              <span class="flex items-center gap-2.5">
+                <i class="fa-solid fa-chevron-right text-xs transition-transform duration-200 structure-arrow"></i>
+                HOME_ 🪧 REKLAM
+              </span>
+              <span class="text-zinc-600 text-xs flex items-center gap-2 font-sans not-italic"><i class="fa-solid fa-gear"></i><i class="fa-solid fa-plus"></i></span>
+            </button>
+            <div class="structure-channels hidden pl-5 pt-1 pb-2 space-y-2 text-sm text-zinc-300 font-medium">
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> 🪧 reklam_duyuru</div>
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> 🐜 SQUİD-ANTS</div>
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> 🥇 msz-rp</div>
+            </div>
+          </div>
+
+          <!-- HOME -->
+          <div class="structure-group">
+            <button type="button" onclick="toggleStructureCategory(this)" class="w-full flex items-center justify-between text-amber-500 tarhana-italic text-base sm:text-lg py-1.5 hover:text-amber-400 transition">
+              <span class="flex items-center gap-2.5">
+                <i class="fa-solid fa-chevron-right text-xs transition-transform duration-200 structure-arrow"></i>
+                HOME
+              </span>
+              <span class="text-zinc-600 text-xs flex items-center gap-2 font-sans not-italic"><i class="fa-solid fa-gear"></i><i class="fa-solid fa-plus"></i></span>
+            </button>
+            <div class="structure-channels hidden pl-5 pt-1 pb-2 space-y-2 text-sm text-zinc-300 font-medium">
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> karakterler</div>
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> Boş-sohbet</div>
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> <span class="text-[10px] font-bold text-zinc-400">TR</span>-genel</div>
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> 💴 -de-millionare</div>
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> <span class="text-[10px] font-bold text-zinc-400">TR</span>-simülasyon</div>
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> 🤑 -yatirim</div>
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><span class="text-zinc-500 font-bold">#</span> <span class="text-[10px] font-bold text-zinc-400">GB</span>-englishchat</div>
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><i class="fa-solid fa-volume-high text-zinc-500 text-xs"></i> 🤪 Genel Sohbet</div>
+              <div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-amber-500/10 transition"><i class="fa-solid fa-volume-high text-zinc-500 text-xs"></i> <span class="text-[10px] font-bold text-zinc-400">GB</span>-voice</div>
+            </div>
+          </div>
+
+          <div class="pt-3 mt-2 border-t border-amber-500/15 space-y-3">
+            <div class="flex items-center gap-2.5 text-amber-500 tarhana-italic text-base sm:text-lg hover:translate-x-1 transition cursor-default">
+              <i class="fa-solid fa-chevron-right text-xs"></i> 👨‍💻 MSZ_YAZILIM SUNUCUSU
+            </div>
+            <div class="flex items-center gap-2.5 text-amber-500 tarhana-italic text-base sm:text-lg hover:translate-x-1 transition cursor-default">
+              <i class="fa-solid fa-chevron-right text-xs"></i> 🪖 AOH3 RP SUNUCUSU
+            </div>
+          </div>
+        </div>
+
+        <!-- SAĞ: msz_bot Açıklama Mesajı (3. Fotoğraf) -->
+        <div class="lg:col-span-7 rounded-3xl bg-[#110d07] border border-amber-500/25 p-6 shadow-2xl text-zinc-100">
+          <!-- Bot Başlığı -->
+          <div class="flex items-center gap-3 mb-4 pb-4 border-b border-amber-500/15">
+            <div class="w-11 h-11 rounded-full bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-xl shadow-lg">
+              🦊
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="font-extrabold text-amber-400">msz_bot</span>
+                <span class="px-1.5 py-0.5 rounded bg-amber-500 text-black text-[10px] font-black">BOT</span>
+                <span class="text-[11px] text-zinc-400">⚙️ burak_msz tetikledi</span>
+              </div>
+              <div class="text-xs text-zinc-400 mt-0.5">
+                <span class="text-amber-400 font-semibold">@burak_msz</span> /yapı
+              </div>
+            </div>
+          </div>
+
+          <!-- Açıklama İçeriği -->
+          <div class="space-y-4 text-sm leading-relaxed text-zinc-200 border-l-4 border-amber-500 pl-4">
+            <p class="font-bold text-white">burak_msz;</p>
+            <p>
+              <strong>HOME</strong> yazılı olanlar sunucunun yapısal bölümüdür. Burada duyurular, genel sohbetler vardır.
+            </p>
+            <p>
+              Diğer sunucular farklı gruplarla aşağılarda yer alır.
+            </p>
+            <div class="h-px bg-amber-500/15 my-2"></div>
+            <p>
+              <strong class="text-amber-400">Home__duyuru</strong> listesinde duyurular, kanaviçe, çekilişler, msz'nin projeleri var.
+            </p>
+            <p>
+              <strong class="text-amber-400">Home__kurul</strong> listesinde gündemi öğrenebilir, öneri ve şikayetleri yapabilir, kanaviçe için sohbet edebilirsin.
+            </p>
+            <p>
+              <strong class="text-amber-400">Home__reklam</strong> listesinde yayınlanan reklamları bulabilirsin. Reklam vermek için
+              <span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 font-bold">@burak_msz</span>'ye dm at!
+            </p>
+            <p>
+              <strong class="text-amber-400">Home</strong>'da ise genel sohbetler ve diğerleri bulunur.
+            </p>
+            <p>
+              Herhangi bi öneri veya şikayette <span class="text-amber-300 font-semibold">{ ⚠️ öneri-ve-şikayetleriniz }</span> kanalına yazabilirsin...
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="border-t border-zinc-200 dark:border-zinc-800 py-5 px-4 text-center text-xs text-zinc-500 dark:text-zinc-500">
+    Tarhana Chat &bull; MSZ Topluluğu &copy; 2026 &mdash; MQTT Kalıcı Mesajlaşma ile çalışır.
+  </footer>
+
+  <script>
+    // =========================================================
+    // 1. TEMA YÖNETİMİ (Varsayılan: Koyu Tema)
+    // =========================================================
+    function initTheme() {
+      const savedTheme = localStorage.getItem('tarhana_theme') || 'dark';
+      if (savedTheme === 'dark') {
+        document.documentElement.classList.add('dark');
+        document.getElementById('theme-icon').className = 'fa-solid fa-sun';
+      } else {
+        document.documentElement.classList.remove('dark');
+        document.getElementById('theme-icon').className = 'fa-solid fa-moon';
+      }
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('tarhana_theme', isDark ? 'dark' : 'light');
+      document.getElementById('theme-icon').className = isDark ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
+    }
+
+    // =========================================================
+    // 2. SEKME (NAVBAR) YÖNETİMİ
+    // =========================================================
+    function switchTab(tabId) {
+      document.querySelectorAll('.page-section').forEach(sec => sec.classList.remove('active'));
+      const target = document.getElementById(`section-${tabId}`);
+      if (target) target.classList.add('active');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        if (btn.dataset.tab === tabId) {
+          btn.classList.add('bg-amber-500', 'text-white', 'shadow-sm');
+          btn.classList.remove('text-zinc-600', 'dark:text-zinc-300', 'hover:bg-zinc-200', 'dark:hover:bg-zinc-800');
+        } else {
+          btn.classList.remove('bg-amber-500', 'text-white', 'shadow-sm');
+          btn.classList.add('text-zinc-600', 'dark:text-zinc-300', 'hover:bg-zinc-200', 'dark:hover:bg-zinc-800');
+        }
+      });
+
+      if (tabId === 'chat') {
+        scrollToBottom();
+      }
+    }
+
+    function toggleMobileMenu() {
+      document.getElementById('mobile-menu').classList.toggle('hidden');
+    }
+
+    // Tarhana Yapısı Kategori Aç/Kapat (Accordion)
+    function toggleStructureCategory(btn) {
+      const group = btn.closest('.structure-group');
+      const channels = group.querySelector('.structure-channels');
+      const arrow = btn.querySelector('.structure-arrow');
+      const isHidden = channels.classList.toggle('hidden');
+      arrow.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(90deg)';
+    }
+
+    // Toast bildirim (alert yerine)
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-red-600 text-white',
+        info: 'bg-zinc-900 dark:bg-amber-500 text-white dark:text-black'
+      };
+      el.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-xl shadow-xl text-xs font-bold pointer-events-auto transition-all duration-300`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(10px)';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    // =========================================================
+    // 3. KULLANICI PROFİLİ & KALICI BENZERSİZ KİMLİK (LocalStorage)
+    // =========================================================
+    const DEFAULT_AVATAR = 'https://placehold.co/160x160/1f1f23/f59e0b?text=MSZ';
+    let userProfile = null;
+
+    function generateUID() {
+      return 'trh-' + Math.random().toString(36).substring(2, 8) + '-' + Date.now().toString(36).slice(-4);
+    }
+
+    function loadProfile() {
+      const saved = localStorage.getItem('tarhana_profile');
+      if (saved) {
+        userProfile = JSON.parse(saved);
+      } else {
+        const uid = generateUID();
+        const shortId = uid.slice(-4).toUpperCase();
+        userProfile = {
+          uid,
+          name: `Misafir_${shortId}`,
+          customStatus: 'Tarhana Chatte takılıyorum',
+          bio: 'Tarhana Chat üyesi. Sohbete katılmaya hazır!',
+          color: '#f59e0b',
+          status: 'online',
+          avatar: '',
+          joinedAt: new Date().toLocaleDateString('tr-TR')
+        };
+        localStorage.setItem('tarhana_profile', JSON.stringify(userProfile));
+      }
+      renderProfileUI();
+    }
+
+    function renderProfileUI() {
+      // Form alanları
+      document.getElementById('input-name').value = userProfile.name;
+      document.getElementById('input-custom-status').value = userProfile.customStatus;
+      document.getElementById('input-bio').value = userProfile.bio;
+      document.getElementById('input-color').value = userProfile.color;
+
+      // Kart önizleme
+      const nameEl = document.getElementById('card-display-name');
+      nameEl.textContent = userProfile.name;
+      nameEl.style.color = userProfile.color;
+
+      document.getElementById('card-username').textContent = '@' + userProfile.name.toLowerCase().replace(/\s+/g, '_');
+      document.getElementById('card-custom-status').textContent = userProfile.customStatus || '...';
+      document.getElementById('card-bio').textContent = userProfile.bio || '';
+      document.getElementById('card-uid-label').textContent = 'ID: ' + userProfile.uid.slice(-6).toUpperCase();
+      document.getElementById('card-joined-date').textContent = 'Tarhanaya Katılış: ' + userProfile.joinedAt;
+
+      const avatarSrc = userProfile.avatar || DEFAULT_AVATAR;
+      document.getElementById('card-avatar-img').src = avatarSrc;
+
+      // Durum rengi
+      const statusColors = {
+        online: 'bg-emerald-500',
+        idle: 'bg-amber-400',
+        dnd: 'bg-red-500',
+        offline: 'bg-zinc-500'
+      };
+      document.getElementById('card-status-dot').className =
+        `absolute bottom-1 right-1 w-4 h-4 rounded-full border-2 border-[#111113] ${statusColors[userProfile.status] || 'bg-emerald-500'}`;
+
+      document.querySelectorAll('.status-choice').forEach(btn => {
+        if (btn.dataset.statusBtn === userProfile.status) {
+          btn.classList.add('border-amber-500', 'bg-amber-500/10');
+        } else {
+          btn.classList.remove('border-amber-500', 'bg-amber-500/10');
+        }
+      });
+
+      // Chat üst barındaki kendi rozetim
+      document.getElementById('chat-my-name-badge').textContent = userProfile.name;
+      document.getElementById('chat-my-name-badge').style.color = userProfile.color;
+      document.getElementById('chat-my-color-dot').style.backgroundColor = userProfile.color;
+    }
+
+    function pickColor(hex) {
+      document.getElementById('input-color').value = hex;
+      document.getElementById('card-display-name').style.color = hex;
+    }
+
+    function setProfileStatus(status) {
+      userProfile.status = status;
+      localStorage.setItem('tarhana_profile', JSON.stringify(userProfile));
+      renderProfileUI();
+      showToast('Durumun güncellendi!', 'info');
+    }
+
+    function handleAvatarUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const img = new Image();
+        img.onload = function () {
+          // Resmi MQTT ve LocalStorage için 96x96 boyutunda sıkıştır
+          const canvas = document.createElement('canvas');
+          const size = 96;
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          const minDim = Math.min(img.width, img.height);
+          const sx = (img.width - minDim) / 2;
+          const sy = (img.height - minDim) / 2;
+          ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+          userProfile.avatar = canvas.toDataURL('image/jpeg', 0.72);
+          localStorage.setItem('tarhana_profile', JSON.stringify(userProfile));
+          renderProfileUI();
+          showToast('Profil fotoğrafı yüklendi!', 'success');
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resetAvatar() {
+      userProfile.avatar = '';
+      localStorage.setItem('tarhana_profile', JSON.stringify(userProfile));
+      renderProfileUI();
+      showToast('Profil fotoğrafı sıfırlandı.', 'info');
+    }
+
+    function saveProfile() {
+      const newName = document.getElementById('input-name').value.trim();
+      if (!newName) {
+        showToast('Lütfen geçerli bir isim gir!', 'error');
+        return;
+      }
+      userProfile.name = newName;
+      userProfile.customStatus = document.getElementById('input-custom-status').value.trim();
+      userProfile.bio = document.getElementById('input-bio').value.trim();
+      userProfile.color = document.getElementById('input-color').value;
+      localStorage.setItem('tarhana_profile', JSON.stringify(userProfile));
+      renderProfileUI();
+      showToast('Profilin kaydedildi!', 'success');
+    }
+
+    // =========================================================
+    // 4. MQTT BAĞLANTISI & KALICI DEPOLAMA (Retained Messages)
+    // =========================================================
+    const MQTT_BROKER = 'wss://broker.emqx.io:8084/mqtt';
+    const TOPIC_HISTORY = 'tarhanachat/msz/kase-e855gua/history';
+    let mqttClient = null;
+    let messages = [];
+    let replyTarget = null;
+
+    function connectMQTT() {
+      try {
+        mqttClient = mqtt.connect(MQTT_BROKER, {
+          clientId: userProfile.uid + '-' + Math.floor(Math.random() * 10000),
+          clean: true,
+          reconnectPeriod: 3000,
+        });
+
+        mqttClient.on('connect', () => {
+          updateMqttStatus(true);
+          mqttClient.subscribe(TOPIC_HISTORY, { qos: 1 });
+        });
+
+        mqttClient.on('reconnect', () => updateMqttStatus(false, 'Yeniden bağlanılıyor...'));
+        mqttClient.on('offline', () => updateMqttStatus(false, 'Çevrimdışı'));
+        mqttClient.on('error', () => updateMqttStatus(false, 'Bağlantı hatası'));
+
+        mqttClient.on('message', (topic, payload) => {
+          if (topic === TOPIC_HISTORY) {
+            try {
+              const data = JSON.parse(payload.toString());
+              if (Array.isArray(data)) {
+                messages = data;
+                renderMessages();
+              }
+            } catch (err) {
+              console.error('MQTT mesaj ayrıştırma hatası:', err);
+            }
+          }
+        });
+      } catch (e) {
+        updateMqttStatus(false, 'MQTT başlatılamadı');
+      }
+    }
+
+    function updateMqttStatus(connected, textOverride) {
+      const statusEl = document.getElementById('mqtt-status-text');
+      const navDot = document.getElementById('mqtt-dot-nav');
+      if (connected) {
+        statusEl.className = 'text-[11px] font-medium text-emerald-500 flex items-center gap-1.5';
+        statusEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Çevrimiçi (MQTT Depolama Aktif)';
+        navDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+      } else {
+        statusEl.className = 'text-[11px] font-medium text-amber-500 flex items-center gap-1.5';
+        statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> ${textOverride || 'Bağlanılıyor...'}`;
+        navDot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
+      }
+    }
+
+    function publishHistoryToMQTT() {
+      if (!mqttClient || !mqttClient.connected) {
+        showToast('MQTT bağlantısı bekleniyor...', 'error');
+        return;
+      }
+      // Son 50 mesajı MQTT broker'da RETAINED olarak sakla (çevrimdışı girenler görebilsin)
+      const trimmed = messages.slice(-50);
+      mqttClient.publish(TOPIC_HISTORY, JSON.stringify(trimmed), { qos: 1, retain: true });
+    }
+
+    function sendChatMessage(e) {
+      e.preventDefault();
+      const input = document.getElementById('chat-input');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const msg = {
+        id: 'm-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        uid: userProfile.uid,
+        name: userProfile.name,
+        color: userProfile.color,
+        avatar: userProfile.avatar || '',
+        text,
+        time: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }),
+        replyTo: replyTarget ? { name: replyTarget.name, text: replyTarget.text } : null
+      };
+
+      messages.push(msg);
+      renderMessages();
+      publishHistoryToMQTT();
+
+      input.value = '';
+      cancelReply();
+    }
+
+    function deleteMessage(msgId) {
+      const target = messages.find(m => m.id === msgId);
+      if (!target || target.uid !== userProfile.uid) return;
+      messages = messages.filter(m => m.id !== msgId);
+      renderMessages();
+      publishHistoryToMQTT();
+      showToast('Mesaj silindi.', 'info');
+    }
+
+    function startReply(msgId) {
+      const target = messages.find(m => m.id === msgId);
+      if (!target) return;
+      replyTarget = target;
+      document.getElementById('reply-banner').classList.remove('hidden');
+      document.getElementById('reply-to-name').textContent = target.name;
+      document.getElementById('reply-to-text').textContent = target.text;
+      document.getElementById('chat-input').focus();
+    }
+
+    function cancelReply() {
+      replyTarget = null;
+      document.getElementById('reply-banner').classList.add('hidden');
+    }
+
+    function escapeHTML(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    function renderMessages() {
+      const container = document.getElementById('chat-messages');
+      if (messages.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-12 text-xs text-zinc-500">
+            <span class="text-3xl block mb-2">🥣</span>
+            Henüz mesaj yok. İlk mesajı sen gönder!
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = messages.map(msg => {
+        const isMine = msg.uid === userProfile.uid;
+        const avatar = msg.avatar || DEFAULT_AVATAR;
+        const replyHTML = msg.replyTo
+          ? `<div class="mb-1.5 px-2.5 py-1 rounded-lg bg-black/5 dark:bg-white/5 border-l-2 border-amber-500 text-[11px] text-zinc-500 dark:text-zinc-400">
+               <strong class="text-amber-500">${escapeHTML(msg.replyTo.name)}:</strong> ${escapeHTML(msg.replyTo.text)}
+             </div>`
+          : '';
+
+        return `
+          <div class="flex items-start gap-2.5 group ${isMine ? 'flex-row-reverse' : ''}">
+            <img src="${avatar}" onerror="this.src='${DEFAULT_AVATAR}'" class="w-9 h-9 rounded-full object-cover shrink-0 border border-zinc-300 dark:border-zinc-700" alt="avatar" />
+            <div class="max-w-[80%] sm:max-w-[70%] flex flex-col ${isMine ? 'items-end' : 'items-start'}">
+              <div class="flex items-center gap-2 mb-1 px-1">
+                <span class="text-xs font-extrabold" style="color:${escapeHTML(msg.color || '#f59e0b')}">${escapeHTML(msg.name)}</span>
+                <span class="text-[10px] text-zinc-400">${escapeHTML(msg.time || '')}</span>
+              </div>
+              <div class="px-3.5 py-2.5 rounded-2xl text-sm shadow-sm ${
+                isMine
+                  ? 'bg-amber-500/15 border border-amber-500/30 rounded-tr-sm'
+                  : 'bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-tl-sm'
+              }">
+                ${replyHTML}
+                <div class="whitespace-pre-wrap break-words leading-relaxed">${escapeHTML(msg.text)}</div>
+              </div>
+              <div class="flex items-center gap-3 mt-1 px-1 opacity-75 sm:opacity-0 sm:group-hover:opacity-100 transition text-[11px]">
+                <button onclick="startReply('${msg.id}')" class="text-zinc-500 hover:text-amber-500 font-semibold transition">
+                  <i class="fa-solid fa-reply mr-0.5"></i> Yanıtla
+                </button>
+                ${isMine ? `
+                  <button onclick="deleteMessage('${msg.id}')" class="text-zinc-500 hover:text-red-500 font-semibold transition">
+                    <i class="fa-solid fa-trash mr-0.5"></i> Sil
+                  </button>` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      scrollToBottom();
+    }
+
+    function scrollToBottom() {
+      const container = document.getElementById('chat-messages');
+      container.scrollTop = container.scrollHeight;
+    }
+
+    // =========================================================
+    // BAŞLATMA
+    // =========================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      initTheme();
+      loadProfile();
+      switchTab('home');
+      connectMQTT();
+    });
+  </script>
+</body>
+</html>
